@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Goblin va tangalar</title>
+<style>
+:root{--bg:#f3efe2;--ink:#2a2a1a;--panel:#fffaf0;--accent:#3f8f2a;--muted:#6b6a55;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#17200f;--ink:#f1edd8;--panel:#22301a;--accent:#7bd64f;--muted:#a9b393}}
+:root[data-theme="dark"]{--bg:#17200f;--ink:#f1edd8;--panel:#22301a;--accent:#7bd64f;--muted:#a9b393}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:"Trebuchet MS","Segoe UI",Arial,sans-serif;display:flex;flex-direction:column;align-items:center;padding:12px;min-height:100vh}
+h1{font-size:1.4rem;margin:4px 0 8px}
+.hud{display:flex;justify-content:space-between;width:100%;max-width:420px;font-weight:700;font-size:1.05rem;margin-bottom:8px}
+.wrap{position:relative;width:100%;max-width:420px}
+canvas{width:100%;display:block;border-radius:14px;touch-action:none;background:#bfe3f5;border:3px solid var(--ink)}
+.ov{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:20px;background:rgba(20,30,10,.72);color:#fff;border-radius:12px}
+.ov h2{margin:0 0 8px;font-size:1.6rem}
+.ov p{margin:0 0 16px;line-height:1.4;max-width:300px}
+.ov h2{font-size:2rem;animation:pop .6s ease-out}
+@keyframes pop{0%{transform:scale(.2) rotate(-20deg);opacity:0}60%{transform:scale(1.3) rotate(6deg);opacity:1}100%{transform:scale(1) rotate(0)}}
+button{font:inherit;font-weight:700;font-size:1.1rem;padding:12px 28px;border:0;border-radius:999px;background:#7bd64f;color:#16300a;cursor:pointer}
+button:focus-visible{outline:3px solid #fff;outline-offset:3px}
+.hint{color:var(--muted);font-size:.9rem;margin-top:10px;text-align:center}
+</style>
+</head>
+<body>
+<h1>Goblin va tangalar</h1>
+<div class="hud"><span>Ball: <span id="sc">0</span></span><span>Rekord: <span id="bs">0</span></span><span id="lv">❤❤❤</span></div>
+<div class="wrap">
+<canvas id="c" width="360" height="520"></canvas>
+<div class="ov" id="ov"><h2 id="t">Goblin tanga teradi!</h2><p id="m">Oltin tangalarni ter. Qora bombalardan qoch!</p><button id="go">Boshlash</button></div>
+</div>
+<div class="hint">Chapga-o’ngga: ← → tugmalari yoki barmoq bilan suring</div>
+<script>
+const cv=document.getElementById('c'),x=cv.getContext('2d'),W=360,H=520;
+const sc=document.getElementById('sc'),bs=document.getElementById('bs'),lv=document.getElementById('lv'),ov=document.getElementById('ov');
+let g={x:W/2,tx:W/2,items:[],score:0,lives:3,t:0,run:false,fl:0,dir:1,pops:[]},best=0;
+try{best=+localStorage.getItem('goblinBest')||0}catch(e){}
+bs.textContent=best;
+const keys={};let parts=[],ring=[],sq=0,shake=0,flash=0;
+addEventListener('keydown',e=>{keys[e.key]=true});addEventListener('keyup',e=>{keys[e.key]=false});
+function px(e){const r=cv.getBoundingClientRect();return (e.clientX-r.left)/r.width*W}
+let drag=false;
+cv.addEventListener('pointerdown',e=>{drag=true;g.tx=px(e)});
+cv.addEventListener('pointermove',e=>{if(drag)g.tx=px(e)});
+addEventListener('pointerup',()=>drag=false);
+document.getElementById('go').onclick=start;
+function start(){g={x:W/2,tx:W/2,items:[],score:0,lives:3,t:0,run:true,fl:0,dir:1,pops:[]};parts=[];ring=[];sq=0;shake=0;flash=0;ov.style.display='none';hud();last=performance.now();requestAnimationFrame(loop)}
+function hud(){sc.textContent=g.score;lv.textContent='❤'.repeat(Math.max(g.lives,0))||'—'}
+function spawn(){const r=Math.random();let k='coin';if(r<.2+Math.min(g.score/400,.15))k='bomb';else if(r>.94)k='big';
+g.items.push({k,x:20+Math.random()*(W-40),y:-20,v:110+Math.random()*60+Math.min(g.score*1.2,160)})}
+function end(){g.run=false;burst(g.x,H-90,60,['#ff3b1f','#ffd23f','#fff','#222']);shake=1.6;flash=1.2;fxLoop(performance.now());if(g.score>best){best=g.score;bs.textContent=best;try{localStorage.setItem('goblinBest',best)}catch(e){}}
+document.getElementById('t').textContent='💀 Yutqazdingiz!';document.getElementById('m').textContent='Sening balling: '+g.score+'. Yana urinib ko’r!';
+document.getElementById('go').textContent='Qayta o’ynash';setTimeout(()=>{ov.style.display='flex'},1000)}
+let fxl=0;
+function fxLoop(n){const dt=Math.min((n-(fxl||n))/1000,.05);fxl=n;
+for(const p of parts){p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=300*dt;p.l-=dt*1.2}parts=parts.filter(p=>p.l>0);
+for(const r of ring){r.r+=140*dt;r.l-=dt*1.8}ring=ring.filter(r=>r.l>0);
+for(const p of g.pops){p.y-=40*dt;p.a-=dt*1.4}g.pops=g.pops.filter(p=>p.a>0);
+sq=Math.max(0,sq-dt*5);shake=Math.max(0,shake-dt*1.5);flash=Math.max(0,flash-dt*1.2);
+draw();if(parts.length||ring.length||shake>0||flash>0)requestAnimationFrame(fxLoop);else fxl=0}
+let last=0,acc=0;
+function loop(n){if(!g.run)return;const dt=Math.min((n-last)/1000,.05);last=n;
+if(keys.ArrowLeft||keys.a||keys.A)g.tx=g.x-60;if(keys.ArrowRight||keys.d||keys.D)g.tx=g.x+60;
+g.tx=Math.max(30,Math.min(W-30,g.tx));const dx=g.tx-g.x;if(Math.abs(dx)>1)g.dir=dx>0?1:-1;g.x+=dx*Math.min(1,dt*12);
+g.fl+=Math.abs(dx)*dt*.08;
+acc+=dt;const gap=Math.max(.35,.8-g.score/300);if(acc>gap){acc=0;spawn()}
+const gy=H-70;
+for(const it of g.items){it.y+=it.v*dt;
+if(Math.abs(it.x-g.x)<34&&Math.abs(it.y-gy)<34){it.dead=true;
+if(it.k==='bomb'){g.lives--;g.pops.push({x:it.x,y:it.y,s:'−❤',c:'#d33',a:1});burst(it.x,it.y,40,['#ff3b1f','#ff6a00','#ffd23f','#555']);shake=1;flash=.8;}
+else{const p=it.k==='big'?5:1;g.score+=p;g.pops.push({x:it.x,y:it.y,s:'+'+p,c:'#b8860b',a:1});burst(it.x,it.y,p===5?24:12,['#ffe066','#f5c518','#fff','#ffb300']);}
+hud();if(g.lives<=0){end()}}
+else if(it.y>H+20)it.dead=true}
+g.items=g.items.filter(i=>!i.dead);
+for(const p of g.pops){p.y-=40*dt;p.a-=dt*1.4}g.pops=g.pops.filter(p=>p.a>0);
+for(const p of parts){p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=300*dt;p.l-=dt*1.6}parts=parts.filter(p=>p.l>0);
+for(const r of ring){r.r+=120*dt;r.l-=dt*2.5}ring=ring.filter(r=>r.l>0);sq=Math.max(0,sq-dt*5);shake=Math.max(0,shake-dt*1.5);flash=Math.max(0,flash-dt*1.2);
+draw();if(g.run)requestAnimationFrame(loop)}
+function burst(a,b,n,cols){for(let i=0;i<n;i++){const an=Math.random()*6.28,sp=60+Math.random()*140;parts.push({x:a,y:b,vx:Math.cos(an)*sp,vy:Math.sin(an)*sp-60,l:1,r:2+Math.random()*3,c:cols[i%cols.length]})}ring.push({x:a,y:b,r:8,l:1,c:cols[0]});sq=1}
+function circ(a,b,r,c){x.fillStyle=c;x.beginPath();x.arc(a,b,r,0,7);x.fill()}
+function drawItem(i){if(i.k==='bomb'){circ(i.x,i.y,13,'#222');x.strokeStyle='#888';x.lineWidth=3;x.beginPath();x.moveTo(i.x+5,i.y-11);x.lineTo(i.x+11,i.y-19);x.stroke();circ(i.x+11,i.y-20,3,'#f60');circ(i.x-4,i.y-4,3,'#666')}
+else{const r=i.k==='big'?17:11;circ(i.x,i.y,r,'#a8740a');circ(i.x,i.y,r-2,'#f5c518');circ(i.x,i.y,r-5,'#ffe066');x.fillStyle='#a8740a';x.font='bold '+(r)+'px sans-serif';x.textAlign='center';x.textBaseline='middle';x.fillText('$',i.x,i.y+1)}}
+function goblin(a,b,d){x.save();x.translate(a,b);x.scale(d,1);
+const bob=Math.sin(g.fl)*3;x.translate(0,bob+36);x.scale(1+sq*.15,1-sq*.12);x.translate(0,-36);
+// sack
+circ(-22,-6,24,'#a9794a');x.fillStyle='#8a5f36';x.fillRect(-30,-34,10,8);
+// legs
+x.fillStyle='#4f8f2a';x.fillRect(-10,18,8,14+Math.sin(g.fl)*4);x.fillRect(4,18,8,14-Math.sin(g.fl)*4);
+x.fillStyle='#5a3a1e';x.fillRect(-14,30+Math.sin(g.fl)*4,16,6);x.fillRect(2,30-Math.sin(g.fl)*4,16,6);
+// body
+circ(0,6,18,'#6bc23a');x.fillStyle='#b0302a';x.fillRect(-8,-8,5,26);x.fillRect(5,-8,5,26);
+x.fillStyle='#7a5230';x.fillRect(-14,16,28,8);
+// ears
+x.fillStyle='#5aa82f';x.beginPath();x.moveTo(-10,-26);x.lineTo(-34,-40);x.lineTo(-14,-14);x.fill();
+x.beginPath();x.moveTo(12,-26);x.lineTo(38,-42);x.lineTo(16,-12);x.fill();
+// head
+circ(2,-20,17,'#78d043');
+circ(-3,-24,5,'#ffb347');circ(10,-24,5,'#ffb347');circ(-2,-24,2,'#111');circ(11,-24,2,'#111');
+x.strokeStyle='#2a5a12';x.lineWidth=2.5;x.beginPath();x.moveTo(-9,-31);x.lineTo(-1,-28);x.moveTo(16,-31);x.lineTo(8,-28);x.stroke();
+circ(4,-17,4,'#d9904a');
+x.fillStyle='#fff';x.beginPath();x.moveTo(-6,-11);x.quadraticCurveTo(4,-4,14,-11);x.lineTo(12,-9);x.quadraticCurveTo(4,-1,-4,-9);x.fill();
+// hand
+circ(20,4,6,'#78d043');
+x.restore()}
+function draw(){x.save();if(shake>0)x.translate((Math.random()-.5)*14*shake,(Math.random()-.5)*14*shake);const s=x.createLinearGradient(0,0,0,H);s.addColorStop(0,'#9bd3ef');s.addColorStop(1,'#d6efc2');x.fillStyle=s;x.fillRect(0,0,W,H);
+circ(300,70,28,'#fff3b0');
+x.fillStyle='#6fae45';x.fillRect(0,H-36,W,36);x.fillStyle='#548a33';x.fillRect(0,H-36,W,6);
+for(const i of g.items)drawItem(i);
+goblin(g.x,H-68,g.dir);
+for(const r of ring){x.globalAlpha=Math.max(r.l,0);x.strokeStyle=r.c;x.lineWidth=3;x.beginPath();x.arc(r.x,r.y,r.r,0,7);x.stroke()}
+for(const p of parts){x.globalAlpha=Math.max(p.l,0);circ(p.x,p.y,p.r*Math.max(p.l,.3),p.c)}x.globalAlpha=1;
+x.font='bold 18px sans-serif';x.textAlign='center';
+for(const p of g.pops){x.globalAlpha=Math.max(p.a,0);x.fillStyle=p.c;x.fillText(p.s,p.x,p.y);x.globalAlpha=1}
+x.restore();if(flash>0){x.fillStyle='rgba(255,40,20,'+Math.min(flash,1)*.4+')';x.fillRect(0,0,W,H)}}
+draw();
+</script>
+</body>
+</html>
